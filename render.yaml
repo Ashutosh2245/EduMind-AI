@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: edumind-ai-teaching-assistant
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      # Keep "false" on Render Free (512 MB RAM) to stay within memory limits;
+      # set "true" on paid Render plans, Cloud Run (2GB+), or Hugging Face Spaces (16GB free).
+      - key: ENABLE_REMOTE_HF_MODELS
+        value: "false"
+      - key: EMBEDDING_MODEL
+        value: all-MiniLM-L6-v2
+      - key: GROQ_API_KEY
+        sync: false
