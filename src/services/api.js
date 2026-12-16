@@ -1,8 +1,42 @@
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+const TOKEN_STORAGE_KEY = 'edumind_auth_token';
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getConfiguredApiBase() {
+  return API_BASE;
+}
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, options);
+  const token = getAuthToken();
+  const headers = new Headers(options.headers || {});
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
+    if (res.status === 401 && token && !path.startsWith('/auth/')) {
+      setAuthToken('');
+    }
     let message = `Request failed (${res.status})`;
     try {
       const errData = await res.json();
@@ -17,6 +51,30 @@ async function request(path, options = {}) {
 
 export const api = {
   getHealth: () => request('/health'),
+
+  register: async (payload) => {
+    const data = await request('/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (data?.access_token) setAuthToken(data.access_token);
+    return data;
+  },
+
+  login: async (payload) => {
+    const data = await request('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (data?.access_token) setAuthToken(data.access_token);
+    return data;
+  },
+
+  me: () => request('/auth/me'),
+
+  logout: () => setAuthToken(''),
 
   chat: (payload) =>
     request('/chat', {
