@@ -1,15 +1,18 @@
 services:
   - type: web
-    name: edumind-ai-teaching-assistant
-    runtime: docker
+    name: edumind-ai-backend
+    runtime: python
     plan: free
+    buildCommand: >-
+      pip install --upgrade pip &&
+      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu &&
+      pip install --no-cache-dir -r backend/requirements-render.txt
+    startCommand: uvicorn backend.api.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
-      # Keep "false" on Render Free (512 MB RAM) to stay within memory limits;
-      # set "true" on paid Render plans, Cloud Run (2GB+), or Hugging Face Spaces (16GB free).
+      - key: PYTHON_VERSION
+        value: 3.12.8
       - key: ENABLE_REMOTE_HF_MODELS
         value: "false"
-      - key: EMBEDDING_MODEL
-        value: all-MiniLM-L6-v2
       - key: GROQ_API_KEY
         sync: false
