@@ -137,3 +137,32 @@ class ArenaAnswerRequest(BaseModel):
 class DraftEvaluateRequest(BaseModel):
     draft_text: str = Field(..., min_length=10, max_length=6000)
     topic_hint: str = ""
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    email: str = Field(..., min_length=5, max_length=180)
+    password: str = Field(..., min_length=6, max_length=128)
+    learning_goal: str = Field(default="Master Machine Learning, Deep Learning & Core CS", max_length=255)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=180)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class StudentPublic(BaseModel):
+    id: int
+    name: str
+    email: str
+    learning_goal: str
+    preferred_mode: str
+    xp_points: int
+    streak_days: int
+    role: str = "student"
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    student: StudentPublic
