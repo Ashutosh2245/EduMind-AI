@@ -258,3 +258,65 @@ def test_multiplayer_quiz_arena_and_study_studio():
             assert "EduMind AI" in spa_root.text
         missing_api = client.get("/api/does-not-exist")
         assert missing_api.status_code == 404
+
+
+def test_user_registration_and_jwt_login():
+    import uuid
+    from backend.api.main import app
+
+    unique_email = f"student_{uuid.uuid4().hex[:8]}@edumind.ai"
+    with TestClient(app) as client:
+        # Unauthenticated /api/auth/me should reject
+        unauth = client.get("/api/auth/me")
+        assert unauth.status_code == 401
+
+        # Register new student
+        reg = client.post(
+            "/api/auth/register",
+            json={
+                "name": "Priya Verma",
+                "email": unique_email,
+                "password": "securePass123",
+                "learning_goal": "Master Deep Learning",
+            },
+        )
+        assert reg.status_code == 200
+        rdata = reg.json()
+        assert rdata["access_token"]
+        assert rdata["student"]["name"] == "Priya Verma"
+        assert rdata["student"]["email"] == unique_email
+
+        # Duplicate email rejected
+        dup = client.post(
+            "/api/auth/register",
+            json={
+                "name": "Priya 2",
+                "email": unique_email,
+                "password": "securePass123",
+            },
+        )
+        assert dup.status_code == 409
+
+        # Wrong password rejected
+        bad_login = client.post(
+            "/api/auth/login",
+            json={"email": unique_email, "password": "wrongPassword"},
+        )
+        assert bad_login.status_code == 401
+
+        # Valid login succeeds and token resolves /api/auth/me + scoped analytics
+        login = client.post(
+            "/api/auth/login",
+            json={"email": unique_email, "password": "securePass123"},
+        )
+        assert login.status_code == 200
+        token = login.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        me = client.get("/api/auth/me", headers=headers)
+        assert me.status_code == 200
+        assert me.json()["email"] == unique_email
+
+        scoped_analytics = client.get("/api/analytics", headers=headers)
+        assert scoped_analytics.status_code == 200
+        assert scoped_analytics.json()["student"]["email"] == unique_email
