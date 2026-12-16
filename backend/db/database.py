@@ -31,6 +31,10 @@ def init_db() -> None:
             }
             if "password_hash" not in cols:
                 conn.execute(text("ALTER TABLE students ADD COLUMN password_hash VARCHAR(255) DEFAULT ''"))
+            if "auth_provider" not in cols:
+                conn.execute(text("ALTER TABLE students ADD COLUMN auth_provider VARCHAR(32) DEFAULT 'local'"))
+            if "avatar_url" not in cols:
+                conn.execute(text("ALTER TABLE students ADD COLUMN avatar_url VARCHAR(500) DEFAULT ''"))
             if "role" not in cols:
                 conn.execute(text("ALTER TABLE students ADD COLUMN role VARCHAR(32) DEFAULT 'student'"))
 

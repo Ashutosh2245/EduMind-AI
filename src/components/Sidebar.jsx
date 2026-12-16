@@ -156,13 +156,23 @@ export default function Sidebar({
 
         {/* Logged-in Student & Logout */}
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-white">
-              {student?.name || 'Demo Student'}
-            </p>
-            <p className="truncate text-[10px] text-slate-400">
-              {student?.email || 'Guest session'}
-            </p>
+          <div className="flex items-center gap-2 min-w-0">
+            {student?.avatar_url ? (
+              <img
+                src={student.avatar_url}
+                alt={student.name}
+                className="h-7 w-7 shrink-0 rounded-full border border-indigo-400/40 object-cover"
+                referrerPolicy="no-referrer"
+              />
+            ) : null}
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-white">
+                {student?.name || 'Demo Student'}
+              </p>
+              <p className="truncate text-[10px] text-slate-400">
+                {student?.email || 'Guest session'}
+              </p>
+            </div>
           </div>
           {onLogout && (
             <button

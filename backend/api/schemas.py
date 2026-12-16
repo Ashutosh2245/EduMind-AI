@@ -5,12 +5,14 @@ from pydantic import BaseModel, Field
 
 
 TeachingMode = Literal["exam_ready", "beginner", "deep_technical", "socratic"]
+ExplanationLanguage = Literal["english", "hinglish"]
 
 
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
     session_id: str = Field(default="default-session", max_length=100)
     teaching_mode: TeachingMode = "exam_ready"
+    language: ExplanationLanguage = "english"
     source_filter: Optional[str] = None
     top_k: int = Field(default=4, ge=1, le=10)
 
@@ -39,6 +41,7 @@ class ChatResponse(BaseModel):
     grounded_confidence: float
     generator_backend: str
     teaching_mode: str
+    language: str = "english"
     sources: list[SourceEvidence]
     xp_awarded: int
 
@@ -97,6 +100,7 @@ class StudentUpdateRequest(BaseModel):
 class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
     lang: str = "en"
+    tld: str = "com"
 
 
 class HealthResponse(BaseModel):
@@ -160,9 +164,20 @@ class StudentPublic(BaseModel):
     xp_points: int
     streak_days: int
     role: str = "student"
+    auth_provider: str = "local"
+    avatar_url: str = ""
 
 
 class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     student: StudentPublic
+
+
+class GoogleLoginRequest(BaseModel):
+    credential: str = Field(..., min_length=10)
+
+
+class AuthConfigResponse(BaseModel):
+    google_enabled: bool
+    google_client_id: Optional[str] = None

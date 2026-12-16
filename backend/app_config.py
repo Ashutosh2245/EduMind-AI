@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     HF_TOKEN: Optional[str] = None
     JWT_SECRET_KEY: str = "edumind-dev-secret-change-in-production"
     JWT_EXPIRES_HOURS: int = 72
+    GOOGLE_CLIENT_ID: Optional[str] = None
 
     # Deep Learning / NLP Models
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"

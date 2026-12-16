@@ -74,6 +74,18 @@ export const api = {
 
   me: () => request('/auth/me'),
 
+  getAuthConfig: () => request('/auth/config'),
+
+  loginWithGoogle: async (credential) => {
+    const data = await request('/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential }),
+    });
+    if (data?.access_token) setAuthToken(data.access_token);
+    return data;
+  },
+
   logout: () => setAuthToken(''),
 
   chat: (payload) =>
@@ -153,11 +165,11 @@ export const api = {
     return request('/speech/stt', { method: 'POST', body: form });
   },
 
-  synthesizeSpeech: async (text) => {
+  synthesizeSpeech: async (text, tld = 'com') => {
     const res = await fetch(`${API_BASE}/speech/tts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, tld }),
     });
     if (!res.ok) {
       throw new Error('Speech synthesis failed');

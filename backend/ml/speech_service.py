@@ -91,7 +91,7 @@ class SpeechService:
             tmp_path.unlink(missing_ok=True)
 
     @staticmethod
-    def synthesize_speech(text: str, lang: str = "en") -> bytes:
+    def synthesize_speech(text: str, lang: str = "en", tld: str = "com") -> bytes:
         """Convert assistant text into spoken MP3 audio bytes using gTTS."""
         clean_text = text.replace("#", "").replace("*", "").replace("`", "").strip()
         if not clean_text:
@@ -100,7 +100,7 @@ class SpeechService:
             from gtts import gTTS
 
             buf = BytesIO()
-            tts = gTTS(text=clean_text[:1500], lang=lang, slow=False)
+            tts = gTTS(text=clean_text[:1500], lang=lang, tld=tld, slow=False)
             tts.write_to_fp(buf)
             buf.seek(0)
             return buf.read()

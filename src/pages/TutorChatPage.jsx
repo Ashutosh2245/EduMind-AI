@@ -7,6 +7,7 @@ import {
   Download,
   FileAudio,
   FileText,
+  Languages,
   Mic,
   MicOff,
   RotateCcw,
@@ -26,12 +27,20 @@ const MODES = [
   { id: 'socratic', label: 'Socratic Tutor', desc: 'Hints & active recall' },
 ];
 
-const STARTER_PROMPTS = [
-  'What is backpropagation and how does it update weights?',
-  'Explain scaled dot-product self-attention in transformers',
-  'Compare bagging vs boosting in supervised machine learning',
-  'How does hybrid RAG combine FAISS and TF-IDF?',
-];
+const STARTER_PROMPTS = {
+  english: [
+    'What is backpropagation and how does it update weights?',
+    'Explain scaled dot-product self-attention in transformers',
+    'Compare bagging vs boosting in supervised machine learning',
+    'How does hybrid RAG combine FAISS and TF-IDF?',
+  ],
+  hinglish: [
+    'Backpropagation ko Hinglish mein real-life example ke saath samjhao',
+    'Overfitting aur Dropout ka asli zindagi example do',
+    'Self-Attention transformers mein kaise kaam karta hai?',
+    'RAG aur FAISS open-book exam ki tarah kaise kaam karte hain?',
+  ],
+};
 
 export default function TutorChatPage({
   documents,
@@ -41,6 +50,7 @@ export default function TutorChatPage({
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState(initialPrompt || '');
   const [teachingMode, setTeachingMode] = useState('exam_ready');
+  const [language, setLanguage] = useState('hinglish');
   const [sourceFilter, setSourceFilter] = useState('All');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
@@ -90,6 +100,7 @@ export default function TutorChatPage({
         question: query,
         session_id: 'default-session',
         teaching_mode: teachingMode,
+        language,
         source_filter: sourceFilter === 'All' ? null : sourceFilter,
         top_k: 4,
       });
@@ -167,7 +178,7 @@ export default function TutorChatPage({
   const speakAnswer = async (text, idx) => {
     setSpeakingIdx(idx);
     try {
-      const blob = await api.synthesizeSpeech(text);
+      const blob = await api.synthesizeSpeech(text, language === 'hinglish' ? 'co.in' : 'com');
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       audio.onended = () => {
@@ -228,6 +239,28 @@ export default function TutorChatPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Language Switcher: English / Hinglish */}
+          <div className="flex items-center rounded-xl border border-slate-700 bg-slate-950 p-0.5 text-xs">
+            <Languages className="ml-2 mr-1 h-3.5 w-3.5 text-emerald-400" />
+            {[
+              { id: 'english', label: 'English' },
+              { id: 'hinglish', label: 'Hinglish' },
+            ].map((lang) => (
+              <button
+                key={lang.id}
+                type="button"
+                onClick={() => setLanguage(lang.id)}
+                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                  language === lang.id
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {lang.label}
+              </button>
+            ))}
+          </div>
+
           <FileText className="h-4 w-4 text-slate-400" />
           <select
             value={sourceFilter}
@@ -282,7 +315,7 @@ export default function TutorChatPage({
               <span className="text-emerald-300 font-medium">Hybrid FAISS + TF-IDF RAG Engine</span>.
             </p>
             <div className="mt-6 grid w-full max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {STARTER_PROMPTS.map((prompt) => (
+              {STARTER_PROMPTS[language].map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
@@ -412,11 +445,18 @@ export default function TutorChatPage({
         {!loading && messages.length > 0 && messages[messages.length - 1]?.role === 'assistant' && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className="text-[11px] text-slate-500">Quick follow-ups:</span>
-            {[
-              'Explain that more simply with an analogy',
-              'Give a concrete example for this',
-              'What are common exam mistakes on this topic?',
-            ].map((chip) => (
+            {(language === 'hinglish'
+              ? [
+                  'Iska ek aur real-life example do',
+                  'Bilkul beginner Hinglish mein samjhao',
+                  'Exam mein iske 3 main points kya likhun?',
+                ]
+              : [
+                  'Explain that more simply with an analogy',
+                  'Give a concrete example for this',
+                  'What are common exam mistakes on this topic?',
+                ]
+            ).map((chip) => (
               <button
                 key={chip}
                 type="button"

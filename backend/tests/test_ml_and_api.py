@@ -320,3 +320,62 @@ def test_user_registration_and_jwt_login():
         scoped_analytics = client.get("/api/analytics", headers=headers)
         assert scoped_analytics.status_code == 200
         assert scoped_analytics.json()["student"]["email"] == unique_email
+
+
+def test_hinglish_real_life_example_and_google_auth(monkeypatch):
+    import uuid
+    from backend.api import main as api_main
+    from backend.app_config import settings as cfg
+
+    google_email = f"guser_{uuid.uuid4().hex[:8]}@gmail.com"
+    with TestClient(api_main.app) as client:
+        # 1. Hinglish explanation + Real-life example
+        hi_res = client.post(
+            "/api/chat",
+            json={
+                "question": "Explain backpropagation",
+                "teaching_mode": "beginner",
+                "language": "hinglish",
+            },
+        )
+        assert hi_res.status_code == 200
+        hdata = hi_res.json()
+        assert hdata["language"] == "hinglish"
+        assert "Real-Life Example" in hdata["answer"]
+        assert "Seedhi Bhasha Mein" in hdata["answer"]
+
+        # 2. English explanation + Real-life example
+        en_res = client.post(
+            "/api/chat",
+            json={
+                "question": "What is overfitting?",
+                "teaching_mode": "exam_ready",
+                "language": "english",
+            },
+        )
+        assert en_res.status_code == 200
+        assert "Real-Life Example" in en_res.json()["answer"]
+
+        # 3. Google Auth config + ID token login flow (mocked JWKS verification)
+        monkeypatch.setattr(cfg, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
+        monkeypatch.setattr(
+            api_main,
+            "verify_google_id_token",
+            lambda cred, cid: {
+                "email": google_email,
+                "email_verified": True,
+                "name": "Google Test Student",
+                "picture": "https://example.com/avatar.png",
+            },
+        )
+        cfg_res = client.get("/api/auth/config")
+        assert cfg_res.status_code == 200
+        assert cfg_res.json()["google_enabled"] is True
+
+        g_login = client.post("/api/auth/google", json={"credential": "mock.google.id.token.value"})
+        assert g_login.status_code == 200
+        gdata = g_login.json()
+        assert gdata["access_token"]
+        assert gdata["student"]["email"] == google_email
+        assert gdata["student"]["auth_provider"] == "google"
+        assert gdata["student"]["avatar_url"] == "https://example.com/avatar.png"

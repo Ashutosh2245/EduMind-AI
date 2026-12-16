@@ -14,5 +14,7 @@ services:
         value: 3.12.8
       - key: ENABLE_REMOTE_HF_MODELS
         value: "false"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
       - key: GROQ_API_KEY
         sync: false

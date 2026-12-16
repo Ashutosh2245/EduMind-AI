@@ -12,7 +12,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from backend.app_config import settings
-from backend.core.auth import create_access_token, decode_access_token, hash_password, verify_password
+from backend.core.auth import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_google_id_token,
+    verify_password,
+)
 from backend.core.exceptions import AudioProcessingError, DocumentProcessingError
 from backend.core.logger import logger
 from backend.db import crud
@@ -25,12 +31,14 @@ from backend.api.schemas import (
     ArenaAnswerRequest,
     ArenaCreateRequest,
     ArenaJoinRequest,
+    AuthConfigResponse,
     AuthResponse,
     ChatRequest,
     ChatResponse,
     DraftEvaluateRequest,
     FlashcardGenerateRequest,
     FlashcardReviewRequest,
+    GoogleLoginRequest,
     HealthResponse,
     LoginRequest,
     MCQSubmitRequest,
@@ -84,6 +92,8 @@ def _serialize_student(s: Student) -> StudentPublic:
         xp_points=s.xp_points,
         streak_days=s.streak_days,
         role=s.role,
+        auth_provider=s.auth_provider or "local",
+        avatar_url=s.avatar_url or "",
     )
 
 
@@ -150,6 +160,43 @@ def login_student(payload: LoginRequest, db: Session = Depends(get_db)):
     return AuthResponse(access_token=token, student=_serialize_student(student))
 
 
+@app.get("/api/auth/config", response_model=AuthConfigResponse)
+def get_auth_config():
+    return AuthConfigResponse(
+        google_enabled=bool(settings.GOOGLE_CLIENT_ID),
+        google_client_id=settings.GOOGLE_CLIENT_ID,
+    )
+
+
+@app.post("/api/auth/google", response_model=AuthResponse)
+def login_with_google(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
+    services = AIServiceContainer.get()
+    if not settings.GOOGLE_CLIENT_ID:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Sign-In is not configured yet. Set GOOGLE_CLIENT_ID on the backend.",
+        )
+    try:
+        claims = verify_google_id_token(payload.credential, settings.GOOGLE_CLIENT_ID)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    student, created = crud.upsert_google_student(
+        db=db,
+        email=claims["email"],
+        name=claims.get("name", ""),
+        avatar_url=claims.get("picture", ""),
+    )
+    if created:
+        starter_cards = services.quiz_engine.generate_flashcards(limit=6)
+        if starter_cards:
+            crud.create_flashcards_bulk(db, student.id, starter_cards)
+
+    token = create_access_token(student.id, student.email)
+    logger.info("Authenticated Google user: %s (%s)", student.name, student.email)
+    return AuthResponse(access_token=token, student=_serialize_student(student))
+
+
 @app.get("/api/auth/me", response_model=StudentPublic)
 def get_current_user_profile(student: Student = Depends(require_authenticated_student)):
     return _serialize_student(student)
@@ -211,6 +258,7 @@ def chat_with_tutor(
         chunks=enriched_sources,
         nlp_info=nlp_result,
         teaching_mode=payload.teaching_mode,
+        language=payload.language,
         history=history,
     )
 
@@ -255,6 +303,7 @@ def chat_with_tutor(
         grounded_confidence=grounded_conf,
         generator_backend=backend_used,
         teaching_mode=payload.teaching_mode,
+        language=payload.language,
         sources=enriched_sources,
         xp_awarded=xp_awarded,
     )
@@ -652,7 +701,7 @@ async def speech_to_text(audio: UploadFile = File(...)):
 @app.post("/api/speech/tts")
 def text_to_speech(payload: TTSRequest):
     try:
-        mp3_bytes = SpeechService.synthesize_speech(payload.text, lang=payload.lang)
+        mp3_bytes = SpeechService.synthesize_speech(payload.text, lang=payload.lang, tld=payload.tld)
         return Response(content=mp3_bytes, media_type="audio/mpeg")
     except AudioProcessingError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

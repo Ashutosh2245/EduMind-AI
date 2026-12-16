@@ -45,6 +45,37 @@ def create_registered_student(
     return student
 
 
+def upsert_google_student(
+    db: Session,
+    email: str,
+    name: str,
+    avatar_url: str = "",
+) -> tuple[Student, bool]:
+    """Find or create a student authenticated via real Google Sign-In."""
+    normalized = email.strip().lower()
+    student = db.query(Student).filter(Student.email == normalized).first()
+    created = False
+    if student is None:
+        student = Student(
+            name=name.strip() or normalized.split("@")[0],
+            email=normalized,
+            auth_provider="google",
+            avatar_url=avatar_url,
+        )
+        db.add(student)
+        created = True
+    else:
+        if name and not student.name:
+            student.name = name.strip()
+        if avatar_url:
+            student.avatar_url = avatar_url
+        if student.auth_provider == "local" and not student.password_hash:
+            student.auth_provider = "google"
+    db.commit()
+    db.refresh(student)
+    return student, created
+
+
 def get_or_create_student(
     db: Session,
     email: str = "student@edu.ai",
