@@ -379,3 +379,18 @@ def test_hinglish_real_life_example_and_google_auth(monkeypatch):
         assert gdata["student"]["email"] == google_email
         assert gdata["student"]["auth_provider"] == "google"
         assert gdata["student"]["avatar_url"] == "https://example.com/avatar.png"
+
+        # 4. Google OAuth2 Popup access_token login flow
+        monkeypatch.setattr(
+            api_main,
+            "verify_google_access_token",
+            lambda tok, cid: {
+                "email": google_email,
+                "email_verified": True,
+                "name": "Google Test Student",
+                "picture": "https://example.com/avatar.png",
+            },
+        )
+        g_popup = client.post("/api/auth/google", json={"access_token": "ya29.mock_access_token_value"})
+        assert g_popup.status_code == 200
+        assert g_popup.json()["student"]["email"] == google_email

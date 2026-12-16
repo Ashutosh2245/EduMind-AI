@@ -76,11 +76,15 @@ export const api = {
 
   getAuthConfig: () => request('/auth/config'),
 
-  loginWithGoogle: async (credential) => {
+  loginWithGoogle: async (credentialOrPayload) => {
+    const body =
+      typeof credentialOrPayload === 'string'
+        ? { credential: credentialOrPayload }
+        : credentialOrPayload;
     const data = await request('/auth/google', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ credential }),
+      body: JSON.stringify(body),
     });
     if (data?.access_token) setAuthToken(data.access_token);
     return data;

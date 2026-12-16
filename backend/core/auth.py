@@ -3,8 +3,12 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import json
 import secrets
 from typing import Any, Optional
+import urllib.error
+import urllib.parse
+import urllib.request
 import jwt
 from jwt import PyJWKClient
 
@@ -82,10 +86,43 @@ def verify_google_id_token(id_token: str, expected_client_id: str) -> dict[str, 
             algorithms=["RS256"],
             audience=expected_client_id,
             issuer=["accounts.google.com", "https://accounts.google.com"],
+            leeway=60,
         )
-    except jwt.PyJWTError as exc:
+    except Exception as exc:
         raise ValueError(f"Invalid or expired Google ID token: {exc}") from exc
 
     if not claims.get("email") or not claims.get("email_verified"):
         raise ValueError("Google account email is missing or not verified.")
     return claims
+
+
+def verify_google_access_token(access_token: str, expected_client_id: str) -> dict[str, Any]:
+    """
+    Verify a Google OAuth2 Popup access_token via Google's tokeninfo and userinfo endpoints.
+    Checks audience matches expected_client_id and email is verified.
+    """
+    if not expected_client_id:
+        raise ValueError("GOOGLE_CLIENT_ID is not configured on the backend.")
+    try:
+        tokeninfo_url = f"https://oauth2.googleapis.com/tokeninfo?access_token={urllib.parse.quote(access_token)}"
+        with urllib.request.urlopen(tokeninfo_url, timeout=8) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+        if info.get("aud") != expected_client_id:
+            raise ValueError("Google token client ID mismatch.")
+
+        req = urllib.request.Request(
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            profile = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"Google OAuth verification rejected token ({exc.code}).") from exc
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(f"Failed verifying Google OAuth token: {exc}") from exc
+
+    if not profile.get("email") or not profile.get("email_verified"):
+        raise ValueError("Google account email is missing or not verified.")
+    return profile

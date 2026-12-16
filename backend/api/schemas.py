@@ -175,7 +175,8 @@ class AuthResponse(BaseModel):
 
 
 class GoogleLoginRequest(BaseModel):
-    credential: str = Field(..., min_length=10)
+    credential: Optional[str] = Field(default=None, min_length=10)
+    access_token: Optional[str] = Field(default=None, min_length=10)
 
 
 class AuthConfigResponse(BaseModel):

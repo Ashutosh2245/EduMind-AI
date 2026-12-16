@@ -16,6 +16,7 @@ from backend.core.auth import (
     create_access_token,
     decode_access_token,
     hash_password,
+    verify_google_access_token,
     verify_google_id_token,
     verify_password,
 )
@@ -176,8 +177,13 @@ def login_with_google(payload: GoogleLoginRequest, db: Session = Depends(get_db)
             status_code=503,
             detail="Google Sign-In is not configured yet. Set GOOGLE_CLIENT_ID on the backend.",
         )
+    if not payload.credential and not payload.access_token:
+        raise HTTPException(status_code=400, detail="Missing Google credential or access token.")
     try:
-        claims = verify_google_id_token(payload.credential, settings.GOOGLE_CLIENT_ID)
+        if payload.credential:
+            claims = verify_google_id_token(payload.credential, settings.GOOGLE_CLIENT_ID)
+        else:
+            claims = verify_google_access_token(payload.access_token or "", settings.GOOGLE_CLIENT_ID)
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
