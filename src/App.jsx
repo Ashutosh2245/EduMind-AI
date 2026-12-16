@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Menu, ServerCrash, X } from 'lucide-react';
 import Sidebar from './components/Sidebar';
+import AuthPage from './pages/AuthPage';
 import TutorChatPage from './pages/TutorChatPage';
 import QuizArenaPage from './pages/QuizArenaPage';
 import StudyStudioPage from './pages/StudyStudioPage';
@@ -9,7 +10,7 @@ import ConceptGraphPage from './pages/ConceptGraphPage';
 import SmartQuizPage from './pages/SmartQuizPage';
 import FlashcardsPage from './pages/FlashcardsPage';
 import AnalyticsPage from './pages/AnalyticsPage';
-import { api } from './services/api';
+import { api, getAuthToken, getConfiguredApiBase } from './services/api';
 
 function getInitialArenaCode() {
   try {
@@ -24,6 +25,9 @@ export default function App() {
   const [initialArenaCode] = useState(() => getInitialArenaCode());
   const [activeTab, setActiveTab] = useState(() => (getInitialArenaCode() ? 'arena' : 'tutor'));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [authChecked, setAuthChecked] = useState(() => !getAuthToken());
   const [health, setHealth] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [analytics, setAnalytics] = useState(null);
@@ -31,6 +35,10 @@ export default function App() {
   const [promptNonce, setPromptNonce] = useState(0);
   const [pendingQuizTopic, setPendingQuizTopic] = useState('');
   const [quizNonce, setQuizNonce] = useState(0);
+
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
   const refreshWorkspace = useCallback(async () => {
     try {
@@ -49,20 +57,75 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.getHealth(), api.getDocuments(), api.getAnalytics()])
-      .then(([h, d, a]) => {
-        if (!active) return;
-        setHealth(h);
-        setDocuments(d.documents || []);
-        setAnalytics(a);
+    const token = getAuthToken();
+
+    api
+      .getHealth()
+      .then((h) => {
+        if (active) setHealth(h);
       })
       .catch(() => {
         if (active) setHealth(null);
       });
+
+    if (token) {
+      api
+        .me()
+        .then((user) => {
+          if (!active) return;
+          setCurrentUser(user);
+          setAuthChecked(true);
+          return refreshWorkspace();
+        })
+        .catch(() => {
+          if (!active) return;
+          api.logout();
+          setCurrentUser(null);
+          setAuthChecked(true);
+        });
+    }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshWorkspace]);
+
+  const handleAuthSuccess = (student) => {
+    setCurrentUser(student);
+    setDemoMode(false);
+    setAuthChecked(true);
+    refreshWorkspace();
+  };
+
+  const handleContinueDemo = () => {
+    setDemoMode(true);
+    refreshWorkspace();
+  };
+
+  const handleLogout = () => {
+    api.logout();
+    setCurrentUser(null);
+    setDemoMode(false);
+    setAnalytics(null);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-slate-950 text-xs text-slate-400">
+        Verifying your student session...
+      </div>
+    );
+  }
+
+  if (!currentUser && !demoMode) {
+    return (
+      <AuthPage
+        onAuthSuccess={handleAuthSuccess}
+        onContinueDemo={handleContinueDemo}
+        backendOnline={health !== null}
+      />
+    );
+  }
 
   const handleAskInTutor = (promptText) => {
     setPendingPrompt(promptText);
@@ -97,6 +160,8 @@ export default function App() {
           setActiveTab={setActiveTab}
           health={health}
           analytics={analytics}
+          currentUser={currentUser}
+          onLogout={handleLogout}
         />
       </div>
 
@@ -112,6 +177,8 @@ export default function App() {
               }}
               health={health}
               analytics={analytics}
+              currentUser={currentUser}
+              onLogout={handleLogout}
             />
           </div>
           <button
@@ -142,10 +209,18 @@ export default function App() {
           <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
             <span className="flex items-center gap-2">
               <ServerCrash className="h-4 w-4 shrink-0 text-amber-400" />
-              FastAPI ML backend is not reachable at port 8000. Run{' '}
-              <code className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-amber-100">
-                python -m uvicorn backend.api.main:app --reload --port 8000
-              </code>
+              {isLocalHost ? (
+                <>
+                  FastAPI ML backend is not reachable at port 8000. Run{' '}
+                  <code className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-amber-100">
+                    python -m uvicorn backend.api.main:app --reload --port 8000
+                  </code>
+                </>
+              ) : (
+                <>
+                  ML backend (<code className="font-mono">{getConfiguredApiBase()}</code>) is waking up or unreachable. Deploy the FastAPI backend on Render and build <code className="font-mono">dist/</code> with <code className="font-mono">VITE_API_BASE</code>.
+                </>
+              )}
             </span>
             <button
               type="button"
@@ -170,7 +245,7 @@ export default function App() {
           {activeTab === 'arena' && (
             <QuizArenaPage
               documents={documents}
-              studentName={analytics?.student?.name}
+              studentName={currentUser?.name || analytics?.student?.name}
               initialRoomCode={initialArenaCode}
               onAskTutor={handleAskInTutor}
               onActivityCompleted={refreshWorkspace}
