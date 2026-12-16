@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     GROQ_API_KEY: Optional[str] = None
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
     HF_TOKEN: Optional[str] = None
+    JWT_SECRET_KEY: str = "edumind-dev-secret-change-in-production"
+    JWT_EXPIRES_HOURS: int = 72
 
     # Deep Learning / NLP Models
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
