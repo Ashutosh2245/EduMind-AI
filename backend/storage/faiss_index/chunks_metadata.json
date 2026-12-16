@@ -1,0 +1,42 @@
+[
+  {
+    "chunk_id": "ML_and_Deep_Learning_Core_Notes.txt::p1::c1",
+    "text": "Artificial Neural Networks and Backpropagation\nA neural network is a computational model inspired by biological neurons, composed of interconnected layers of weights and biases. Each neuron computes a weighted sum z = Wx + b followed by a non-linear activation function such as ReLU, GELU, Sigmoid, or Tanh. Non-linear activations allow multi-layer perceptrons to approximate complex non-linear decision boundaries.\nBackpropagation is the core optimization algorithm used to train neural networks. It applies the chain rule of calculus backward from the loss function to compute gradients of the loss with respect to every weight parameter. Gradient Descent, SGD with Momentum, and AdamW then update weights in the opposite direction of the gradient to minimize training loss.\nRegularization techniques such as Dropout, L2 Weight Decay, Batch Normalization, and Early Stopping prevent overfitting, which occurs when a model memorizes training noise instead of generalizing to unseen test data.",
+    "source": "ML_and_Deep_Learning_Core_Notes.txt",
+    "page": 1,
+    "topic": "Deep Learning & Neural Networks",
+    "word_count": 145
+  },
+  {
+    "chunk_id": "ML_and_Deep_Learning_Core_Notes.txt::p2::c2",
+    "text": "Convolutional Neural Networks and Transformers\nConvolutional Neural Networks (CNNs) extract spatial hierarchies from images using learnable convolution filters, pooling layers, and translation-invariant feature maps. Transformers replaced sequential RNNs by introducing Self-Attention, which computes Query, Key, and Value projections to model pairwise token relationships across an entire sequence in parallel.\nScaled Dot-Product Attention computes Attention(Q, K, V) = softmax(QK^T / sqrt(d_k))V. Multi-Head Attention allows the model to attend to syntactic and semantic patterns simultaneously across different representation subspaces.\nPretrained Transformer encoders like BERT and Sentence-BERT generate dense contextual embeddings ideal for semantic search, intent classification, and text similarity.",
+    "source": "ML_and_Deep_Learning_Core_Notes.txt",
+    "page": 2,
+    "topic": "Deep Learning & Neural Networks",
+    "word_count": 97
+  },
+  {
+    "chunk_id": "ML_and_Deep_Learning_Core_Notes.txt::p3::c3",
+    "text": "Retrieval-Augmented Generation (RAG) and Vector Databases\nRetrieval-Augmented Generation (RAG) grounds language model responses in external verified knowledge bases rather than relying solely on parametric memory. First, documents are split into overlapping chunks and encoded into dense vectors using Sentence Transformers. Vector stores like FAISS perform fast approximate or exact inner-product similarity search to retrieve top-k relevant passages.\nHybrid Retrieval combines dense semantic embeddings with sparse lexical TF-IDF or BM25 scoring via Reciprocal Rank Fusion (RRF), improving recall on exact technical terms, acronyms, and formulas while preserving conceptual matching.",
+    "source": "ML_and_Deep_Learning_Core_Notes.txt",
+    "page": 3,
+    "topic": "Deep Learning & Neural Networks",
+    "word_count": 88
+  },
+  {
+    "chunk_id": "Supervised_ML_and_Evaluation.txt::p1::c1",
+    "text": "Linear Regression, Logistic Regression, and Decision Trees\nSupervised learning trains models on labeled input-output pairs. Linear Regression predicts continuous targets by minimizing Mean Squared Error (MSE), while Logistic Regression predicts class probabilities using the sigmoid function and binary cross-entropy loss.\nDecision Trees recursively partition feature space using impurity metrics like Gini Impurity or Information Gain (Entropy). Ensemble methods like Random Forests use bagging across decorrelated trees to reduce variance, whereas Gradient Boosting and XGBoost sequentially fit trees to residual errors to reduce bias.",
+    "source": "Supervised_ML_and_Evaluation.txt",
+    "page": 1,
+    "topic": "Supervised Machine Learning",
+    "word_count": 83
+  },
+  {
+    "chunk_id": "Supervised_ML_and_Evaluation.txt::p2::c2",
+    "text": "Model Evaluation, Bias-Variance Tradeoff, and Clustering\nClassification performance is measured using Accuracy, Precision, Recall, F1-Score, and ROC-AUC. Precision measures how many predicted positives are truly positive, while Recall measures how many actual positives were successfully captured. F1-Score is the harmonic mean of Precision and Recall, critical for imbalanced datasets.\nThe Bias-Variance Tradeoff balances underfitting (high bias from overly simple models) against overfitting (high variance from overly complex models). Cross-validation estimates generalization error reliably. Unsupervised methods such as K-Means Clustering group unlabeled points around k centroids by minimizing inertia.",
+    "source": "Supervised_ML_and_Evaluation.txt",
+    "page": 2,
+    "topic": "Supervised Machine Learning",
+    "word_count": 88
+  }
+]
