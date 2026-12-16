@@ -1,0 +1,16 @@
+services:
+  edumind:
+    build: .
+    container_name: edumind-ai
+    ports:
+      - "8000:8000"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - EMBEDDING_MODEL=all-MiniLM-L6-v2
+      - ENABLE_REMOTE_HF_MODELS=true
+    volumes:
+      - edumind_storage:/app/backend/storage
+    restart: unless-stopped
+
+volumes:
+  edumind_storage:
