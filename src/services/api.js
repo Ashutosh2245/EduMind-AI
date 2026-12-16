@@ -90,7 +90,14 @@ export const api = {
     return data;
   },
 
-  logout: () => setAuthToken(''),
+  logout: () => {
+    setAuthToken('');
+    try {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // ignore
+    }
+  },
 
   chat: (payload) =>
     request('/chat', {
