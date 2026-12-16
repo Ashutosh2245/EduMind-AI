@@ -7,6 +7,7 @@ import {
   Flame,
   GraduationCap,
   Layers,
+  LogOut,
   MessageSquareCode,
   Network,
   Sparkles,
@@ -24,9 +25,16 @@ const NAV_ITEMS = [
   { id: 'analytics', label: 'ML Readiness Lab', icon: BarChart3, badge: 'K-Means' },
 ];
 
-export default function Sidebar({ activeTab, setActiveTab, health, analytics }) {
-  const student = analytics?.student;
-  const xp = student?.xp_points ?? 0;
+export default function Sidebar({
+  activeTab,
+  setActiveTab,
+  health,
+  analytics,
+  currentUser,
+  onLogout,
+}) {
+  const student = currentUser || analytics?.student;
+  const xp = analytics?.student?.xp_points ?? student?.xp_points ?? 0;
   const level = Math.floor(xp / 150) + 1;
   const readiness = analytics?.exam_readiness_score ?? 0;
   const intentAcc = health?.nlp_model_metrics?.intent_accuracy
@@ -144,6 +152,29 @@ export default function Sidebar({ activeTab, setActiveTab, health, analytics }) 
             <span>PyTorch Intent Acc</span>
             <span className="font-mono text-emerald-300">{intentAcc}</span>
           </div>
+        </div>
+
+        {/* Logged-in Student & Logout */}
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-white">
+              {student?.name || 'Demo Student'}
+            </p>
+            <p className="truncate text-[10px] text-slate-400">
+              {student?.email || 'Guest session'}
+            </p>
+          </div>
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Sign Out / Switch Account"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:border-rose-500/40 hover:text-rose-200"
+            >
+              <LogOut className="h-3 w-3" />
+              Exit
+            </button>
+          )}
         </div>
       </div>
     </aside>
