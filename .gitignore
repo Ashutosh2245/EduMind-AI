@@ -24,3 +24,27 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Python / ML Backend
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+backend/.env
+backend/storage/
+*.db
+*.pt
+
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment files
+.env
