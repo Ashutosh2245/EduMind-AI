@@ -20,6 +20,8 @@ class Student(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(180), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), default="")
+    role: Mapped[str] = mapped_column(String(32), default="student")
     learning_goal: Mapped[str] = mapped_column(String(255), default="Master AI & Core CS")
     preferred_mode: Mapped[str] = mapped_column(String(50), default="exam_ready")
     xp_points: Mapped[int] = mapped_column(Integer, default=120)
