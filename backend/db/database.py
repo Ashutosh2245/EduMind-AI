@@ -1,7 +1,7 @@
 """SQLAlchemy database connection and session lifecycle management."""
 
 from typing import Generator
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from backend.app_config import settings
@@ -18,11 +18,21 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def init_db() -> None:
-    """Create database tables if they do not exist."""
+    """Create database tables if they do not exist and apply safe column migrations."""
     from backend.db import models  # noqa: F401 - register ORM models before create_all
 
     logger.info("Initializing SQLite database at %s", settings.DATABASE_URL)
     Base.metadata.create_all(bind=engine)
+    if settings.DATABASE_URL.startswith("sqlite"):
+        with engine.begin() as conn:
+            cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(students)")).fetchall()
+            }
+            if "password_hash" not in cols:
+                conn.execute(text("ALTER TABLE students ADD COLUMN password_hash VARCHAR(255) DEFAULT ''"))
+            if "role" not in cols:
+                conn.execute(text("ALTER TABLE students ADD COLUMN role VARCHAR(32) DEFAULT 'student'"))
 
 
 def get_db() -> Generator[Session, None, None]:
