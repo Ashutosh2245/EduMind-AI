@@ -15,13 +15,43 @@ from backend.db.models import (
 )
 
 
+def get_student_by_email(db: Session, email: str) -> Optional[Student]:
+    """Lookup student account by normalized lowercase email."""
+    return db.query(Student).filter(Student.email == email.strip().lower()).first()
+
+
+def get_student_by_id(db: Session, student_id: int) -> Optional[Student]:
+    """Lookup student account by primary key."""
+    return db.query(Student).filter(Student.id == student_id).first()
+
+
+def create_registered_student(
+    db: Session,
+    name: str,
+    email: str,
+    password_hash: str,
+    learning_goal: str = "Master Machine Learning, Deep Learning & Core CS",
+) -> Student:
+    """Create a newly registered student account with hashed password."""
+    student = Student(
+        name=name.strip(),
+        email=email.strip().lower(),
+        password_hash=password_hash,
+        learning_goal=learning_goal.strip() or "Master Machine Learning, Deep Learning & Core CS",
+    )
+    db.add(student)
+    db.commit()
+    db.refresh(student)
+    return student
+
+
 def get_or_create_student(
     db: Session,
     email: str = "student@edu.ai",
-    name: str = "Ashutosh Kumar",
+    name: str = "Demo Student",
     learning_goal: str = "Master Machine Learning, Deep Learning & Core CS",
 ) -> Student:
-    """Return existing student by email or create a default profile."""
+    """Return existing demo/default student by email or create one."""
     student = db.query(Student).filter(Student.email == email).first()
     if student is None:
         student = Student(name=name, email=email, learning_goal=learning_goal)
