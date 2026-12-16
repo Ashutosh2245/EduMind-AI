@@ -5,17 +5,19 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from backend.app_config import settings
+from backend.core.auth import create_access_token, decode_access_token, hash_password, verify_password
 from backend.core.exceptions import AudioProcessingError, DocumentProcessingError
 from backend.core.logger import logger
 from backend.db import crud
 from backend.db.database import SessionLocal, get_db, init_db
+from backend.db.models import Student
 from backend.ml.personalization_ml import PersonalizationMLEngine
 from backend.ml.speech_service import SpeechService
 from backend.api.schemas import (
@@ -23,14 +25,18 @@ from backend.api.schemas import (
     ArenaAnswerRequest,
     ArenaCreateRequest,
     ArenaJoinRequest,
+    AuthResponse,
     ChatRequest,
     ChatResponse,
     DraftEvaluateRequest,
     FlashcardGenerateRequest,
     FlashcardReviewRequest,
     HealthResponse,
+    LoginRequest,
     MCQSubmitRequest,
     QuizGenerateRequest,
+    RegisterRequest,
+    StudentPublic,
     StudentUpdateRequest,
     SubjectiveGradeRequest,
     TTSRequest,
@@ -68,6 +74,87 @@ app.add_middleware(
 )
 
 
+def _serialize_student(s: Student) -> StudentPublic:
+    return StudentPublic(
+        id=s.id,
+        name=s.name,
+        email=s.email,
+        learning_goal=s.learning_goal,
+        preferred_mode=s.preferred_mode,
+        xp_points=s.xp_points,
+        streak_days=s.streak_days,
+        role=s.role,
+    )
+
+
+def get_active_student(
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+) -> Student:
+    """Resolve authenticated Bearer JWT student, or fallback to demo profile when unauthenticated."""
+    if authorization:
+        if not authorization.lower().startswith("bearer "):
+            raise HTTPException(status_code=401, detail="Invalid authorization header format.")
+        token = authorization.split(" ", 1)[1].strip()
+        payload = decode_access_token(token)
+        if not payload or not payload.get("sub"):
+            raise HTTPException(status_code=401, detail="Session expired or invalid token. Please log in again.")
+        student = crud.get_student_by_id(db, int(payload["sub"]))
+        if not student:
+            raise HTTPException(status_code=401, detail="Account no longer exists.")
+        return student
+    return crud.get_or_create_student(db)
+
+
+def require_authenticated_student(
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+) -> Student:
+    """Require a valid Bearer JWT token for strict account endpoints."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return get_active_student(authorization=authorization, db=db)
+
+
+@app.post("/api/auth/register", response_model=AuthResponse)
+def register_student(payload: RegisterRequest, db: Session = Depends(get_db)):
+    services = AIServiceContainer.get()
+    normalized_email = payload.email.strip().lower()
+    if "@" not in normalized_email or "." not in normalized_email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if crud.get_student_by_email(db, normalized_email):
+        raise HTTPException(status_code=409, detail="An account with this email already exists. Please sign in.")
+
+    student = crud.create_registered_student(
+        db=db,
+        name=payload.name,
+        email=normalized_email,
+        password_hash=hash_password(payload.password),
+        learning_goal=payload.learning_goal,
+    )
+    starter_cards = services.quiz_engine.generate_flashcards(limit=6)
+    if starter_cards:
+        crud.create_flashcards_bulk(db, student.id, starter_cards)
+
+    token = create_access_token(student.id, student.email)
+    logger.info("Registered new student account: %s (%s)", student.name, student.email)
+    return AuthResponse(access_token=token, student=_serialize_student(student))
+
+
+@app.post("/api/auth/login", response_model=AuthResponse)
+def login_student(payload: LoginRequest, db: Session = Depends(get_db)):
+    student = crud.get_student_by_email(db, payload.email)
+    if not student or not student.password_hash or not verify_password(payload.password, student.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    token = create_access_token(student.id, student.email)
+    return AuthResponse(access_token=token, student=_serialize_student(student))
+
+
+@app.get("/api/auth/me", response_model=StudentPublic)
+def get_current_user_profile(student: Student = Depends(require_authenticated_student)):
+    return _serialize_student(student)
+
+
 @app.get("/api/health", response_model=HealthResponse)
 def health_check(db: Session = Depends(get_db)):
     services = AIServiceContainer.get()
@@ -85,9 +172,12 @@ def health_check(db: Session = Depends(get_db)):
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-def chat_with_tutor(payload: ChatRequest, db: Session = Depends(get_db)):
+def chat_with_tutor(
+    payload: ChatRequest,
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     services = AIServiceContainer.get()
-    student = crud.get_or_create_student(db)
 
     recent_db_msgs = crud.get_recent_chats(db, student.id, session_id=payload.session_id, limit=8)
     history = [{"role": m.role, "content": m.content} for m in recent_db_msgs]
@@ -174,9 +264,9 @@ def chat_with_tutor(payload: ChatRequest, db: Session = Depends(get_db)):
 def get_chat_history(
     session_id: Optional[str] = Query(default=None),
     limit: int = Query(default=30, ge=1, le=100),
+    student: Student = Depends(get_active_student),
     db: Session = Depends(get_db),
 ):
-    student = crud.get_or_create_student(db)
     rows = crud.get_recent_chats(db, student.id, session_id=session_id, limit=limit)
     return {
         "messages": [
@@ -222,9 +312,12 @@ def list_indexed_documents(db: Session = Depends(get_db)):
 
 
 @app.post("/api/documents/upload")
-async def upload_study_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_study_document(
+    file: UploadFile = File(...),
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     services = AIServiceContainer.get()
-    student = crud.get_or_create_student(db)
     if not file.filename:
         raise HTTPException(status_code=400, detail="Uploaded file must have a valid filename.")
 
@@ -319,8 +412,11 @@ def generate_quiz(payload: QuizGenerateRequest):
 
 
 @app.post("/api/quiz/submit-mcq")
-def submit_mcq_quiz(payload: MCQSubmitRequest, db: Session = Depends(get_db)):
-    student = crud.get_or_create_student(db)
+def submit_mcq_quiz(
+    payload: MCQSubmitRequest,
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     if not payload.answers:
         raise HTTPException(status_code=400, detail="No quiz answers submitted.")
 
@@ -368,9 +464,12 @@ def submit_mcq_quiz(payload: MCQSubmitRequest, db: Session = Depends(get_db)):
 
 
 @app.post("/api/quiz/grade-subjective")
-def grade_subjective_quiz(payload: SubjectiveGradeRequest, db: Session = Depends(get_db)):
+def grade_subjective_quiz(
+    payload: SubjectiveGradeRequest,
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     services = AIServiceContainer.get()
-    student = crud.get_or_create_student(db)
     if not payload.items:
         raise HTTPException(status_code=400, detail="No subjective answers provided.")
 
@@ -417,8 +516,11 @@ def grade_subjective_quiz(payload: SubjectiveGradeRequest, db: Session = Depends
 
 
 @app.get("/api/flashcards")
-def get_flashcards(due_only: bool = Query(default=False), db: Session = Depends(get_db)):
-    student = crud.get_or_create_student(db)
+def get_flashcards(
+    due_only: bool = Query(default=False),
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     cards = crud.list_flashcards(db, student.id, due_only=due_only)
     return {
         "flashcards": [
@@ -439,17 +541,24 @@ def get_flashcards(due_only: bool = Query(default=False), db: Session = Depends(
 
 
 @app.post("/api/flashcards/generate")
-def generate_flashcards_endpoint(payload: FlashcardGenerateRequest, db: Session = Depends(get_db)):
+def generate_flashcards_endpoint(
+    payload: FlashcardGenerateRequest,
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     services = AIServiceContainer.get()
-    student = crud.get_or_create_student(db)
     cards = services.quiz_engine.generate_flashcards(topic=payload.topic, limit=payload.limit)
     created = crud.create_flashcards_bulk(db, student.id, cards)
     return {"created_count": len(created), "total_cards": len(crud.list_flashcards(db, student.id))}
 
 
 @app.post("/api/flashcards/{card_id}/review")
-def review_flashcard(card_id: int, payload: FlashcardReviewRequest, db: Session = Depends(get_db)):
-    student = crud.get_or_create_student(db)
+def review_flashcard(
+    card_id: int,
+    payload: FlashcardReviewRequest,
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     updated = crud.review_flashcard_sm2(db, card_id=card_id, quality=payload.quality)
     if not updated:
         raise HTTPException(status_code=404, detail="Flashcard not found.")
@@ -466,8 +575,10 @@ def review_flashcard(card_id: int, payload: FlashcardReviewRequest, db: Session 
 
 
 @app.get("/api/analytics")
-def get_student_analytics(db: Session = Depends(get_db)):
-    student = crud.get_or_create_student(db)
+def get_student_analytics(
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     quizzes = crud.get_quiz_history(db, student.id, limit=50)
     chats = crud.get_recent_chats(db, student.id, limit=100)
     cards = crud.list_flashcards(db, student.id)
@@ -506,8 +617,11 @@ def get_student_analytics(db: Session = Depends(get_db)):
 
 
 @app.put("/api/student")
-def update_student(payload: StudentUpdateRequest, db: Session = Depends(get_db)):
-    student = crud.get_or_create_student(db)
+def update_student(
+    payload: StudentUpdateRequest,
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     updated = crud.update_student_profile(
         db,
         student,
@@ -712,9 +826,11 @@ def get_study_cheat_sheet(source: Optional[str] = Query(default=None)):
 
 
 @app.get("/api/study-studio/plan")
-def get_adaptive_study_plan(db: Session = Depends(get_db)):
+def get_adaptive_study_plan(
+    student: Student = Depends(get_active_student),
+    db: Session = Depends(get_db),
+):
     services = AIServiceContainer.get()
-    student = crud.get_or_create_student(db)
     quizzes = crud.get_quiz_history(db, student.id, limit=50)
     chats = crud.get_recent_chats(db, student.id, limit=100)
     cards = crud.list_flashcards(db, student.id)
